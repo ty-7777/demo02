@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>五子棋</title>
+<style>
+  :root {
+    --board-size: 15;
+    --cell-size: 36px;
+    --board-bg: #deb887;
+    --line-color: #8b7355;
+    --black: #2c2c2c;
+    --white: #f5f5f5;
+    --shadow: rgba(0,0,0,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 100%);
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    user-select: none;
+  }
+
+  .game-container {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 32px 36px 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.1);
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .title {
+    font-size: 24px;
+    font-weight: 700;
+    color: #e0d5c0;
+    letter-spacing: 2px;
+  }
+
+  .status-area {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .turn-indicator {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #ccc;
+    background: rgba(255,255,255,0.08);
+    padding: 6px 16px;
+    border-radius: 20px;
+    transition: all 0.3s;
+  }
+
+  .game-status {
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 16px;
+    border-radius: 20px;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+    min-width: 80px;
+    text-align: center;
+  }
+  .game-status.black-win {
+    background: rgba(44,44,44,0.85);
+    color: #fff;
+    text-shadow: 0 0 8px rgba(255,255,255,0.3);
+  }
+  .game-status.white-win {
+    background: rgba(245,245,245,0.85);
+    color: #333;
+    text-shadow: 0 0 8px rgba(0,0,0,0.15);
+  }
+  .game-status.draw {
+    background: rgba(255,255,255,0.12);
+    color: #ddd;
+  }
+  .game-status.playing {
+    background: transparent;
+    color: #999;
+  }
+  .game-status.thinking {
+    background: rgba(255,200,50,0.15);
+    color: #ffcd6b;
+    animation: pulse-text 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes pulse-text {
+    from { opacity: 0.6; }
+    to   { opacity: 1; }
+  }
+
+  .board-wrapper {
+    position: relative;
+    display: inline-block;
+    background: var(--board-bg);
+    border-radius: 8px;
+    padding: 10px;
+    box-shadow:
+      inset 0 2px 8px rgba(0,0,0,0.15),
+      0 4px 16px rgba(0,0,0,0.3);
+  }
+
+  canvas {
+    display: block;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  canvas.wait {
+    cursor: wait;
+  }
+
+  /* --- mode selector --- */
+  .mode-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .mode-group {
+    display: flex;
+    gap: 4px;
+    background: rgba(0,0,0,0.2);
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .mode-btn {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 5px 14px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    background: transparent;
+    color: rgba(255,255,255,0.5);
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .mode-btn:hover {
+    color: rgba(255,255,255,0.8);
+    background: rgba(255,255,255,0.06);
+  }
+  .mode-btn.active {
+    background: rgba(255,255,255,0.12);
+    color: #e0d5c0;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.15);
+  }
+  .mode-label {
+    font-size: 12px;
+    color: rgba(255,255,255,0.35);
+    font-weight: 500;
+    letter-spacing: 1px;
+    margin-right: 4px;
+  }
+
+  /* --- buttons --- */
+  .btn-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 18px;
+  }
+
+  .btn {
+    padding: 10px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    border-radius: 25px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.25s;
+    outline: none;
+  }
+  .btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  .btn-restart {
+    background: linear-gradient(135deg, #e94560, #c23152);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(233,69,96,0.35);
+  }
+  .btn-restart:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(233,69,96,0.5);
+  }
+  .btn-restart:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: 0 2px 8px rgba(233,69,96,0.3);
+  }
+
+  .btn-undo {
+    background: linear-gradient(135deg, #0f3460, #1a1a4e);
+    color: #ccc;
+    box-shadow: 0 4px 14px rgba(15,52,96,0.35);
+  }
+  .btn-undo:hover:not(:disabled) {
+    transform: translateY(-2px);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(15,52,96,0.5);
+  }
+  .btn-undo:active:not(:disabled) {
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <div class="header">
+    <span class="title">♟ 五 子 棋</span>
+    <div class="status-area">
+      <div class="turn-indicator" id="turnIndicator"></div>
+      <span class="game-status playing" id="gameStatus">对局中…</span>
+    </div>
+  </div>
+
+  <div class="mode-row">
+    <span class="mode-label">对弈模式</span>
+    <div class="mode-group">
+      <button class="mode-btn active" data-mode="pvp"  title="人人对弈">👥 人人</button>
+      <button class="mode-btn"        data-mode="pva" data-side="black" title="你执黑先手">⚫ 人机</button>
+      <button class="mode-btn"        data-mode="pva" data-side="white" title="你执白后手">⚪ 人机</button>
+    </div>
+  </div>
+
+  <div class="board-wrapper">
+    <canvas id="board"></canvas>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-undo" id="btnUndo">⟲ 悔棋</button>
+    <button class="btn btn-restart" id="btnRestart">⟳ 重新开始</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const SIZE = 15;
+  const CELL  = 36;
+  const PAD   = 24;
+  const W     = CELL * (SIZE - 1) + PAD * 2;
+  const R     = CELL * 0.42;
+
+  const EMPTY = 0;
+  const BLACK = 1;
+  const WHITE = 2;
+
+  // --- modes ---------------------------------------------------------------
+  const MODE_PVP  = 'pvp';   // player vs player
+  const MODE_PVA  = 'pva';   // player vs AI — player's color is tracked
+
+  // --- state ---------------------------------------------------------------
+  let board   = [];
+  let current = BLACK;
+  let winner  = null;
+  let winLine = null;
+  let history = [];
+
+  // UI state
+  let gameMode   = MODE_PVP;
+  let playerColor = BLACK;   // only meaningful in PVA mode
+  let isThinking  = false;   // AI thinking lock
+
+  const $canvas     = document.getElementById('board');
+  const $turn       = document.getElementById('turnIndicator');
+  const $status     = document.getElementById('gameStatus');
+  const $btnUndo    = document.getElementById('btnUndo');
+  const $btnRestart = document.getElementById('btnRestart');
+  const $modeBtns   = document.querySelectorAll('.mode-btn');
+
+  // High-DPI
+  const dpr = window.devicePixelRatio || 1;
+  $canvas.width  = W * dpr;
+  $canvas.height = W * dpr;
+  $canvas.style.width  = W + 'px';
+  $canvas.style.height = W + 'px';
+  const ctx = $canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  // ========================================================================
+  //  AI — Pattern-based scoring
+  // ========================================================================
+
+  const DIRS = [[1,0],[0,1],[1,1],[1,-1]];
+
+  /**
+   * Evaluate a direction from (r,c) for a hypothetical stone of `color`.
+   * Returns { count, openEnds }.
+   */
+  function evalDirection(r, c, dr, dc, color) {
+    // forward (dr,dc)
+    let left = 0;
+    let rr = r + dr, cc = c + dc;
+    while (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr][cc] === color) {
+      left++;
+      rr += dr;
+      cc += dc;
+    }
+    const leftOpen = rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr][cc] === EMPTY;
+
+    // backward (-dr,-dc)
+    let right = 0;
+    rr = r - dr;
+    cc = c - dc;
+    while (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr][cc] === color) {
+      right++;
+      rr -= dr;
+      cc -= dc;
+    }
+    const rightOpen = rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr][cc] === EMPTY;
+
+    return {
+      count: 1 + left + right,
+      openEnds: (leftOpen ? 1 : 0) + (rightOpen ? 1 : 0),
+    };
+  }
+
+  function patternScore(count, openEnds) {
+    if (openEnds === 0) return 0;                // completely blocked
+    if (count >= 5) return 1000000;
+
+    //                open1    open2
+    const map = {
+      4: [ 50000,   500000 ],
+      3: [  5000,   100000 ],
+      2: [   200,     5000 ],
+      1: [    10,      100 ],
+    };
+    return (map[count] && map[count][openEnds - 1]) || 0;
+  }
+
+  /** How valuable is this cell *if we place `color` there*. */
+  function evaluateCell(r, c, color) {
+    let score = 0;
+    for (const [dr, dc] of DIRS) {
+      const { count, openEnds } = evalDirection(r, c, dr, dc, color);
+      score += patternScore(count, openEnds);
+    }
+    return score;
+  }
+
+  /**
+   * Return candidate empty cells within `range` of any existing stone.
+   * For a near-empty board, also includes centre.
+   */
+  function getCandidateCells(range) {
+    const stones = [];
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (board[r][c] !== EMPTY) stones.push({ r, c });
+
+    // No stones → first move at centre
+    if (stones.length === 0) return [{ row: 7, col: 7 }];
+
+    const set = new Set();
+    const result = [];
+    for (const s of stones) {
+      for (let dr = -range; dr <= range; dr++) {
+        for (let dc = -range; dc <= range; dc++) {
+          const rr = s.r + dr;
+          const cc = s.c + dc;
+          if (rr < 0 || rr >= SIZE || cc < 0 || cc >= SIZE) continue;
+          if (board[rr][cc] !== EMPTY) continue;
+          const key = rr * SIZE + cc;
+          if (set.has(key)) continue;
+          set.add(key);
+          result.push({ row: rr, col: cc });
+        }
+      }
+    }
+    return result;
+  }
+
+  /** Find the best move for `aiColor`. */
+  function findBestMove(aiColor) {
+    const opponent = aiColor === BLACK ? WHITE : BLACK;
+
+    // Gather candidates (distance 2 for speed, wider if few candidates)
+    let candidates = getCandidateCells(2);
+    if (candidates.length < 3) candidates = getCandidateCells(3);
+    if (candidates.length < 3) candidates = getCandidateCells(4);
+    if (candidates.length === 0) return null;
+
+    let bestScore = -Infinity;
+    let bestMoves = [];
+
+    for (const { row, col } of candidates) {
+      const attack  = evaluateCell(row, col, aiColor);
+      const defense = evaluateCell(row, col, opponent);
+
+      // Three priority tiers
+      let score;
+      const WIN = 1000000;
+
+      if (attack >= WIN) {
+        // Tier 1: AI can win — always take it
+        score = WIN * 10;
+      } else if (defense >= WIN) {
+        // Tier 2: must block opponent's five
+        score = WIN * 5;
+      } else {
+        // Tier 3: balanced evaluation
+        score = attack * 1.5 + defense;
+      }
+
+      // Small centre bonus for tie-breaking
+      const centerBonus = (7 - Math.abs(row - 7)) + (7 - Math.abs(col - 7));
+      score += centerBonus * 10;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestMoves = [{ row, col }];
+      } else if (Math.abs(score - bestScore) < 1) {
+        bestMoves.push({ row, col });
+      }
+    }
+
+    // Among equal-score candidates, pick closest to centre
+    bestMoves.sort((a, b) => {
+      const da = Math.abs(a.row - 7) + Math.abs(a.col - 7);
+      const db = Math.abs(b.row - 7) + Math.abs(b.col - 7);
+      return da - db;
+    });
+    return bestMoves[0];
+  }
+
+  // ========================================================================
+  //  Game logic
+  // ========================================================================
+
+  function initBoard() {
+    board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
+    current = BLACK;
+    winner  = null;
+    winLine = null;
+    history = [];
+    isThinking = false;
+  }
+
+  function resetGame() {
+    initBoard();
+    $canvas.classList.remove('wait');
+    draw();
+    // If PVA and player plays white, AI makes first move
+    if (gameMode === MODE_PVA && playerColor === WHITE) {
+      scheduleAI();
+    }
+  }
+
+  function isBoardFull() {
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (board[r][c] === EMPTY) return false;
+    return true;
+  }
+
+  function checkWin(row, col) {
+    const color = board[row][col];
+    if (!color) return null;
+    for (const [dr, dc] of DIRS) {
+      const line = [{ r: row, c: col }];
+      for (const sign of [1, -1]) {
+        let r = row + dr * sign, c = col + dc * sign;
+        while (r >= 0 && r < SIZE && c >= 0 && c < SIZE && board[r][c] === color) {
+          line.push({ r, c });
+          r += dr * sign;
+          c += dc * sign;
+        }
+      }
+      if (line.length >= 5) return line;
+    }
+    return null;
+  }
+
+  function place(row, col) {
+    board[row][col] = current;
+    history.push({ row, col, color: current });
+
+    const line = checkWin(row, col);
+    if (line) {
+      winner = current;
+      winLine = line;
+    } else if (isBoardFull()) {
+      winner = 'draw';
+    }
+
+    if (!winner) {
+      current = current === BLACK ? WHITE : BLACK;
+    }
+    draw();
+  }
+
+  // ========================================================================
+  //  AI turn management
+  // ========================================================================
+
+  function scheduleAI() {
+    if (isThinking) return;
+    isThinking = true;
+    $canvas.classList.add('wait');
+
+    // Small delay so the UI updates before AI computes
+    setTimeout(function () {
+      if (winner) {
+        isThinking = false;
+        $canvas.classList.remove('wait');
+        draw();
+        return;
+      }
+      const move = findBestMove(current);
+      if (move) {
+        const aiColor = current;
+        place(move.row, move.col);
+
+        // If game is now over, stop
+        if (winner) {
+          isThinking = false;
+          $canvas.classList.remove('wait');
+          draw();
+          return;
+        }
+
+        // If still PVA and now it's the AI's colour again
+        // (shouldn't happen since place() toggles current), but just in case:
+        if (gameMode === MODE_PVA && current !== playerColor) {
+          isThinking = false;
+          $canvas.classList.remove('wait');
+          draw();
+          // The AI just played and it's now the player's turn — done.
+          // Re-draw above already happened via place() -> draw()
+          return;
+        }
+      }
+      isThinking = false;
+      $canvas.classList.remove('wait');
+      draw();
+    }, 250);
+  }
+
+  // ========================================================================
+  //  Human move
+  // ========================================================================
+
+  function handleBoardClick(e) {
+    if (winner) return;
+    if (isThinking) return;
+
+    // In PVA mode, only allow clicks on the human's turn
+    if (gameMode === MODE_PVA && current !== playerColor) return;
+
+    const rect = $canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    const cell = nearestCell(mx, my);
+    if (!cell) return;
+    if (board[cell.row][cell.col] !== EMPTY) return;
+
+    place(cell.row, cell.col);
+
+    // If PVA and game is still on, schedule AI move
+    if (gameMode === MODE_PVA && !winner) {
+      scheduleAI();
+    }
+  }
+
+  // ========================================================================
+  //  Undo
+  // ========================================================================
+
+  function undo() {
+    if (winner) return;
+    if (isThinking) return;
+    if (history.length === 0) return;
+
+    if (gameMode === MODE_PVP) {
+      // PvP: undo one move
+      const last = history.pop();
+      board[last.row][last.col] = EMPTY;
+      current = last.color;
+      winLine = null;
+      draw();
+    } else {
+      // PVA: undo 2 moves (human + AI), or just 1 if only an AI move remains
+      const movesToUndo = history.length >= 2 ? 2 : 1;
+      for (let i = 0; i < movesToUndo && history.length > 0; i++) {
+        const last = history.pop();
+        board[last.row][last.col] = EMPTY;
+        current = last.color;
+      }
+      // It's now the human's turn (unless nothing was undone)
+      winLine = null;
+      draw();
+    }
+  }
+
+  // ========================================================================
+  //  Mode switching
+  // ========================================================================
+
+  function setMode(mode, side) {
+    if (mode === MODE_PVA && side) {
+      playerColor = side === 'black' ? BLACK : WHITE;
+    }
+    gameMode = mode;
+
+    // Update button active state
+    $modeBtns.forEach(function (btn) {
+      const bm = btn.dataset.mode;
+      const bs = btn.dataset.side;
+      if (bm === MODE_PVP && mode === MODE_PVP) {
+        btn.classList.add('active');
+      } else if (bm === 'pva' && mode === MODE_PVA) {
+        const btnSide = bs === 'black' ? BLACK : WHITE;
+        if (btnSide === playerColor) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+
+    resetGame();
+
+    // In PVA if player is white, AI moves first
+    if (gameMode === MODE_PVA && playerColor === WHITE) {
+      scheduleAI();
+    }
+
+    $btnUndo.textContent = '⟲ 悔棋';
+  }
+
+  // ========================================================================
+  //  Drawing
+  // ========================================================================
+
+  function cellCenter(row, col) {
+    return { x: PAD + col * CELL, y: PAD + row * CELL };
+  }
+
+  function nearestCell(cx, cy) {
+    const col = Math.round((cx - PAD) / CELL);
+    const row = Math.round((cy - PAD) / CELL);
+    if (col < 0 || col >= SIZE || row < 0 || row >= SIZE) return null;
+    const { x, y } = cellCenter(row, col);
+    const dist = Math.hypot(cx - x, cy - y);
+    return dist <= CELL * 0.46 ? { row, col } : null;
+  }
+
+  function drawStone(x, y, color) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1.5;
+    ctx.shadowOffsetY = 2;
+
+    const grad = ctx.createRadialGradient(x - R*0.3, y - R*0.3, R*0.15, x, y, R);
+    if (color === BLACK) {
+      grad.addColorStop(0, '#666');
+      grad.addColorStop(0.7, '#222');
+      grad.addColorStop(1, '#111');
+    } else {
+      grad.addColorStop(0, '#fff');
+      grad.addColorStop(0.5, '#eee');
+      grad.addColorStop(1, '#c0c0c0');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, W);
+
+    // grid lines
+    ctx.strokeStyle = '#8b7355';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < SIZE; i++) {
+      const pos = PAD + i * CELL;
+      ctx.beginPath(); ctx.moveTo(PAD, pos); ctx.lineTo(PAD + (SIZE-1)*CELL, pos); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pos, PAD); ctx.lineTo(pos, PAD + (SIZE-1)*CELL); ctx.stroke();
+    }
+
+    // star points
+    ctx.fillStyle = '#8b7355';
+    for (const [r, c] of [[7,7],[3,3],[3,11],[11,3],[11,11]]) {
+      const { x, y } = cellCenter(r, c);
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
+    }
+
+    // stones
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (board[r][c] !== EMPTY) {
+          const { x, y } = cellCenter(r, c);
+          drawStone(x, y, board[r][c]);
+        }
+
+    // win line highlight
+    if (winLine) {
+      ctx.strokeStyle = '#ff4757';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < winLine.length; i++) {
+        const { x, y } = cellCenter(winLine[i].r, winLine[i].c);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // last-move marker
+    if (history.length > 0 && !winner) {
+      const last = history[history.length - 1];
+      const { x, y } = cellCenter(last.row, last.col);
+      ctx.fillStyle = last.color === BLACK ? '#f5f5f5' : '#333';
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
+    }
+
+    updateUI();
+  }
+
+  function updateUI() {
+    // Turn indicator
+    if (winner) {
+      $turn.style.opacity = '0.4';
+    } else {
+      $turn.style.opacity = '1';
+      const dim = '<span style="opacity:0.35">';
+      const hi  = '<span style="font-size:1.2em;filter:drop-shadow(0 0 4px rgba(255,255,255,0.5))">';
+      if (current === BLACK) {
+        $turn.innerHTML = dim + '⚪</span> ' + hi + '⚫</span>';
+        $turn.style.color = '#eee';
+      } else {
+        $turn.innerHTML = hi + '⚪</span> ' + dim + '⚫</span>';
+        $turn.style.color = '#ddd';
+      }
+    }
+
+    // Status
+    $status.className = 'game-status';
+    if (winner === BLACK) {
+      $status.classList.add('black-win');
+      $status.textContent = '🏆 黑棋胜！';
+    } else if (winner === WHITE) {
+      $status.classList.add('white-win');
+      $status.textContent = '🏆 白棋胜！';
+    } else if (winner === 'draw') {
+      $status.classList.add('draw');
+      $status.textContent = '🤝 平局';
+    } else if (isThinking) {
+      $status.classList.add('thinking');
+      $status.textContent = '🤔 AI 思考中…';
+    } else {
+      $status.classList.add('playing');
+      const stoneEmoji = current === BLACK ? '⚫' : '⚪';
+      const who = current === BLACK ? '黑棋' : '白棋';
+      const suffix = gameMode === MODE_PVA && current === playerColor ? '（你）' : (gameMode === MODE_PVA ? '（AI）' : '');
+      $status.textContent = stoneEmoji + ' ' + who + suffix;
+    }
+  }
+
+  // ========================================================================
+  //  Event listeners
+  // ========================================================================
+
+  $canvas.addEventListener('click', handleBoardClick);
+
+  // hover ghost
+  let hoverCell = null;
+
+  $canvas.addEventListener('mousemove', function (e) {
+    if (winner || isThinking) {
+      if (hoverCell !== null) { hoverCell = null; draw(); }
+      return;
+    }
+    // In PVA mode, no hover on AI's turn
+    if (gameMode === MODE_PVA && current !== playerColor) {
+      if (hoverCell !== null) { hoverCell = null; draw(); }
+      return;
+    }
+    const rect = $canvas.getBoundingClientRect();
+    const cell = nearestCell(e.clientX - rect.left, e.clientY - rect.top);
+    const valid = cell && board[cell.row][cell.col] === EMPTY ? cell : null;
+
+    if (!valid && !hoverCell) return;
+    if (valid && hoverCell && valid.row === hoverCell.row && valid.col === hoverCell.col) return;
+
+    hoverCell = valid;
+    draw();
+
+    if (valid) {
+      const { x, y } = cellCenter(valid.row, valid.col);
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      const grad = ctx.createRadialGradient(x - R*0.3, y - R*0.3, R*0.15, x, y, R);
+      if (current === BLACK) {
+        grad.addColorStop(0, '#666');
+        grad.addColorStop(1, '#111');
+      } else {
+        grad.addColorStop(0, '#fff');
+        grad.addColorStop(1, '#bbb');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  $canvas.addEventListener('mouseleave', function () {
+    if (hoverCell !== null) { hoverCell = null; draw(); }
+  });
+
+  $btnUndo.addEventListener('click', undo);
+  $btnRestart.addEventListener('click', resetGame);
+
+  // Mode buttons
+  $modeBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const mode = btn.dataset.mode;
+      const side = btn.dataset.side;
+      if (mode === MODE_PVP) {
+        setMode(MODE_PVP);
+      } else if (mode === 'pva' && side) {
+        setMode(MODE_PVA, side);
+      }
+    });
+  });
+
+  // Keyboard shortcut (Ctrl+Z / Cmd+Z)
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+      e.preventDefault();
+      undo();
+    }
+  });
+
+  // ========================================================================
+  //  Start
+  // ========================================================================
+
+  initBoard();
+  draw();
+})();
+</script>
+</body>
+</html>
